@@ -1,0 +1,4 @@
+#!/bin/bash
+
+"${TRIM_APPDEST}/serverctl" start >>"${TRIM_TEMP_LOGFILE}" 2>&1
+exit $?

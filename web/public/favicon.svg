@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Restic Backup">
+  <rect width="512" height="512" rx="112" fill="#102A2E"/>
+  <rect x="72" y="72" width="368" height="368" rx="84" fill="#16383C"/>
+  <path d="M132 160h248a20 20 0 0 1 20 20v42H112v-42a20 20 0 0 1 20-20Z" fill="#F3B253"/>
+  <path d="M112 222h288v128a38 38 0 0 1-38 38H150a38 38 0 0 1-38-38V222Z" fill="#F8D58A"/>
+  <path d="M112 222h288v30H112z" fill="#C97932"/>
+  <rect x="164" y="292" width="184" height="56" rx="18" fill="#102A2E"/>
+  <path d="M333 272a72 72 0 1 0 14 84" fill="none" stroke="#67D3AA" stroke-width="28" stroke-linecap="round"/>
+  <path d="m330 243 47 29-35 43-12-72Z" fill="#67D3AA"/>
+  <circle cx="256" cy="320" r="13" fill="#F8D58A"/>
+</svg>

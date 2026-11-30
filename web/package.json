@@ -1,0 +1,21 @@
+{
+  "name": "mdesk-restic-web",
+  "private": true,
+  "version": "0.2.27",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@trimjs/web-app": "^0.6.0",
+    "lucide-vue-next": "^0.468.0",
+    "vue": "3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "5.2.1",
+    "vite": "6.0.11"
+  }
+}

@@ -1,0 +1,84 @@
+#!/bin/bash
+
+# Delete only app-private configuration and credentials. Restic repositories,
+# snapshots, user files, and authorized paths are always preserved.
+
+ACTION="${wizard_data_action:-keep}"
+
+log_msg() {
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "$1" >>"${TRIM_TEMP_LOGFILE}"
+    fi
+}
+
+if [ "${TRIM_APPNAME:-}" != "restic-backup" ]; then
+    log_msg "Uninstall refused: unexpected TRIM_APPNAME=${TRIM_APPNAME:-<empty>}"
+    exit 1
+fi
+
+case "${ACTION}" in
+    keep)
+        log_msg "Uninstall preserved Restic Backup application data."
+        exit 0
+        ;;
+    delete)
+        ;;
+    *)
+        log_msg "Uninstall refused: invalid wizard_data_action=${ACTION}"
+        exit 1
+        ;;
+esac
+
+if [ -z "${TRIM_PKGVAR:-}" ]; then
+    log_msg "Uninstall refused: TRIM_PKGVAR is empty."
+    exit 1
+fi
+
+SHARE_DIR="${TRIM_DATA_SHARE_PATHS%%:*}"
+if [ -n "${SHARE_DIR}" ]; then
+    DATA_DIR="${SHARE_DIR}/data"
+else
+    DATA_DIR="${TRIM_PKGVAR}/data"
+fi
+
+remove_private_path() {
+    local path="$1"
+
+    case "${path}" in
+        /)
+            log_msg "Uninstall refused to delete root path."
+            return
+            ;;
+        /*) ;;
+        *)
+            log_msg "Uninstall refused non-absolute path: ${path}"
+            return
+            ;;
+    esac
+
+    case "${path}" in
+        */../*|*/..)
+            log_msg "Uninstall refused path containing parent traversal: ${path}"
+            return
+            ;;
+    esac
+
+    rm -rf -- "${path}"
+}
+
+remove_private_path "${DATA_DIR}/config.json"
+remove_private_path "${DATA_DIR}/secrets.json"
+remove_private_path "${DATA_DIR}/jobs.json"
+remove_private_path "${DATA_DIR}/passwords"
+remove_private_path "${DATA_DIR}/cache"
+remove_private_path "${DATA_DIR}/ssh/known_hosts"
+remove_private_path "${TRIM_PKGVAR}/app.log"
+remove_private_path "${TRIM_PKGVAR}/app.pid"
+
+if [ -n "${TRIM_PKGHOME:-}" ]; then
+    remove_private_path "${TRIM_PKGHOME}/.ssh/known_hosts"
+fi
+remove_private_path "${TRIM_PKGVAR}/home/.ssh/known_hosts"
+
+log_msg "Uninstall deleted Restic Backup application configuration; repositories and snapshots were preserved."
+exit 0

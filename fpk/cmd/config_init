@@ -1,0 +1,9 @@
+#!/bin/bash
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -x "${TRIM_APPDEST}/serverctl" ]; then
+    "${TRIM_APPDEST}/serverctl" stop >/dev/null 2>&1 || true
+else
+    "${SCRIPT_DIR}/main" stop >/dev/null 2>&1 || true
+fi
+exit 0

@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "restic-backup.Application": {
+      "title": "Restic Backup",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewaySocket": "app.sock",
+      "gatewayPrefix": "/app/restic-backup",
+      "url": "/app/restic-backup",
+      "allUsers": false
+    }
+  }
+}

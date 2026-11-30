@@ -1,0 +1,175 @@
+# Restic Backup
+
+**仓库式加密备份，图形化管理 restic。**
+
+Restic Backup 是基于 [restic](https://github.com/restic/restic) 打造嘅
+Vue 3 图形化备份应用。它把本地目录、SSH/SFTP 和对象存储组织成加密仓库，
+通过备份任务生成快照，并提供浏览、选择性还原、下载和仓库维护能力。
+
+可打包为 **MDesk MPK** 与 **fnOS FPK**。正式包通过包作用域 Unix Domain
+Socket 与前端通信，不开放 TCP 管理端口。
+
+![Restic Backup 总览](docs/screenshots/dashboard-desktop.png)
+
+> 截图使用模拟数据，仅用于界面展示。
+
+## 功能
+
+- 创建或连接已有 restic 仓库
+- 仓库密码和无密码模式
+- SSH agent、私钥或 SSH 密码认证，支持自定义端口
+- 本地、SFTP、S3、REST、B2、Azure、GS、Swift 和 rclone 后端
+- 可重复执行嘅备份任务，可手动或按间隔、每日、每周运行
+- 标签、排除规则、文件名匹配和单任务快照上限
+- 快照列表、详情、懒加载目录浏览和路径搜索
+- 整快照还原、选择性还原和单文件浏览器下载
+- 删除快照、一次性清理旧快照、完整性检查和 prune
+- 仓库健康状态、逾期提醒和可配置 Webhook 通知
+- 桌面与移动端响应式 Vue UI
+
+WebDAV 不是 restic 原生后端，但可以先由 rclone 挂载或暴露，再使用
+`rclone:` 仓库地址连接。
+
+## 核心概念
+
+**仓库**保存加密数据、索引和快照元数据。创建后仓库位置不可修改。
+
+**备份任务**是可重复执行嘅配置。创建任务不会生成快照；每次成功执行才会
+新增快照。
+
+**快照**属于仓库，由一个备份任务在某个时间点产生。删除任务保留历史快照。
+删除仓库配置也不会删除远端仓库内嘅实际数据。
+
+```text
+Repository
+  +-- Backup task A --> snapshot A1, A2, A3...
+  +-- Backup task B --> snapshot B1, B2...
+```
+
+## 安装与运行
+
+### MDesk MPK
+
+MPK 以 root 运行，由 MDesk 应用中心启动 native bridge 并转发包作用域
+Socket。备份和还原范围取决于 root 可访问嘅文件系统。
+
+### fnOS FPK
+
+FPK 同样以 root 运行，使用 fnOS 应用入口和内置路径选择器。卸载时可选择
+保留应用数据，或只删除应用配置、任务、保存嘅凭据和缓存。两条路径都不会
+删除实际 restic 仓库、快照或用户文件。
+
+## 快速开始
+
+1. 打开“备份仓库”，点击“新建或连接仓库”。
+2. 选择本机目录或远端后端，填写仓库位置和凭据。
+3. 进入仓库，在“备份任务”页创建任务并选择来源。
+4. 点击“立即执行”，或启用定时计划。
+5. 在“快照”页浏览结果，按需还原或下载文件。
+6. 删除快照后，在“维护”页运行 prune 回收空间。
+
+完整操作说明见 [使用手册](docs/USER-GUIDE.md)。
+
+## 界面预览
+
+| 备份仓库 | 快照与文件浏览 |
+| --- | --- |
+| ![备份仓库](docs/screenshots/repositories-desktop.png) | ![快照浏览](docs/screenshots/snapshot-browser-desktop.png) |
+| <sub>使用模拟数据，仅用于界面展示。</sub> | <sub>使用模拟数据，仅用于界面展示。</sub> |
+
+| 备份任务 | 仓库维护 |
+| --- | --- |
+| ![备份任务](docs/screenshots/tasks-desktop.png) | ![仓库维护](docs/screenshots/maintenance-desktop.png) |
+| <sub>使用模拟数据，仅用于界面展示。</sub> | <sub>使用模拟数据，仅用于界面展示。</sub> |
+
+| 应用设置 | 关于与支持 |
+| --- | --- |
+| ![应用设置](docs/screenshots/settings-desktop.png) | ![关于与支持](docs/screenshots/about-desktop.png) |
+| <sub>使用模拟数据，仅用于界面展示。</sub> | <sub>使用模拟数据，仅用于界面展示。</sub> |
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-mobile.png" width="390" alt="Restic Backup 移动端总览">
+  <br>
+  <sub>移动端总览。使用模拟数据，仅用于界面展示。</sub>
+</p>
+
+所有截图均使用 `/mnt/demo/...`、`demo-nas`、`studio-host`、
+`objects.example.test` 等模拟值，不包含真实主机、凭据、Webhook 地址或用户数据。
+
+## 安全要点
+
+- SSH 登录密码与 restic 仓库密码是两套独立凭据。
+- SSH 密码通过短期 askpass 辅助进程提供，不写入 restic 命令行或任务日志。
+- 保存嘅仓库密码和 SSH 密码使用仅运行账号可读写嘅文件权限，但不会在磁盘
+  上额外加密。
+- 无密码仓库仍会加密数据，但没有仓库密码保护。任何取得完整仓库目录嘅人
+  都可直接恢复。
+- MPK/FPK 以 root 运行。请只安装可信包，并限制管理员账号和 Web UI 嘅访问
+  范围。
+
+完整边界见 [安全说明](docs/SECURITY.md)。
+
+## 开发
+
+```powershell
+Set-Location web
+npm ci
+npm test
+npm run build
+
+Set-Location ..\bridge
+$env:GOCACHE = (Resolve-Path ..\.gocache).Path
+$env:GOTMPDIR = (Resolve-Path ..\.gotmp).Path
+$env:TMP = (Resolve-Path ..\.tmp).Path
+$env:TEMP = $env:TMP
+go test -count=1 ./...
+```
+
+本机开发可运行：
+
+```powershell
+go build -o ..\.tmp\mdesk-restic.exe .
+..\.tmp\mdesk-restic.exe `
+  --addr 127.0.0.1:18082 `
+  --public ..\web\dist `
+  --data ..\.mdesk-data `
+  --restic ..\.test-tools\restic.exe
+```
+
+打开 `http://127.0.0.1:18082/`。TCP 只用于本地开发，正式包使用 Socket。
+
+## 技术栈
+
+- 前端：Vue 3.5、Vite 6、Lucide
+- Bridge：Go 1.24、标准库 HTTP、Unix Domain Socket
+- 备份引擎：restic 0.19.1
+- 应用版本：0.2.27
+
+## 源码结构
+
+```text
+bridge/   Go bridge、API、任务调度和 restic 进程管理
+web/      Vue 3 前端
+fpk/      fnOS FPK manifest、生命周期脚本和运行时
+stage/    MPK 暂存目录构建产物，不提交
+docs/     使用、开发、架构和安全文档
+```
+
+## 文档
+
+- [使用手册](docs/USER-GUIDE.md)
+- [开发指南](docs/DEVELOPMENT.md)
+- [架构说明](docs/ARCHITECTURE.md)
+- [安全说明](docs/SECURITY.md)
+- [第三方软件声明](THIRD_PARTY_NOTICES.md)
+- [变更记录](CHANGELOG.md)
+
+## 作者
+
+米恋泥
+
+企鹅群：`1039270739`
+
+## License
+
+MIT。内置 restic、Vue 和 Lucide 仍适用各自嘅上游许可证。

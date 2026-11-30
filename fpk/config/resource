@@ -1,0 +1,22 @@
+{
+  "data-share": {
+    "shares": [
+      {
+        "name": "restic-backup",
+        "permission": {
+          "rw": [
+            "restic-backup"
+          ]
+        }
+      },
+      {
+        "name": "restic-backup/data",
+        "permission": {
+          "rw": [
+            "restic-backup"
+          ]
+        }
+      }
+    ]
+  }
+}

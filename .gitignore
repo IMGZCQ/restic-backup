@@ -1,0 +1,32 @@
+# Local build and test state
+.gocache/
+.gotmp/
+.mdesk-data/
+.pydeps/
+.screenshots/
+.storage-build/
+.test-tools/
+.tmp/
+.tmp-playwright/
+acceptance-results/
+dist/
+stage/
+web/node_modules/
+web/dist/
+fpk/app/www/
+fpk/app/server/
+
+# Local packages and transient files
+*.exe
+*.mpk
+*.fpk
+scripts/_tmp-*
+scripts/verify-0213-responsive.cjs
+scripts/__pycache__/
+FPK-验收报告-*.md
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

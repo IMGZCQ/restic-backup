@@ -2,6 +2,11 @@
 
 **仓库式加密备份，图形化管理 restic。**
 
+![版本](https://img.shields.io/badge/version-0.2.27-2f6f53?style=flat-square)
+![平台](https://img.shields.io/badge/platform-MDesk%20MPK%20%2F%20fnOS%20FPK-4b6f8a?style=flat-square)
+![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vue.js&logoColor=white)
+![Go](https://img.shields.io/badge/Go-1.24-00ADD8?style=flat-square&logo=go&logoColor=white)
+
 Restic Backup 是基于 [restic](https://github.com/restic/restic) 打造嘅
 Vue 3 图形化备份应用。它把本地目录、SSH/SFTP 和对象存储组织成加密仓库，
 通过备份任务生成快照，并提供浏览、选择性还原、下载和仓库维护能力。
@@ -96,6 +101,35 @@ FPK 同样以 root 运行，使用 fnOS 应用入口和内置路径选择器。�
 所有截图均使用 `/mnt/demo/...`、`demo-nas`、`studio-host`、
 `objects.example.test` 等模拟值，不包含真实主机、凭据、Webhook 地址或用户数据。
 
+## 更新日志
+
+> 完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+<details open>
+<summary><b>v0.2.27</b> · 快照浏览、选择性还原与仓库维护完善</summary>
+
+- 新增快照详情与只读文件浏览器，支持目录懒加载和路径搜索。
+- 支持从快照中选择单个文件或文件夹进行还原，并可直接下载单个文件。
+- 还原目标目录会根据快照来源路径自动预填，目录选择器支持新建目录。
+- 将备份任务与快照拆分为独立操作：任务可重复执行，每次执行生成新快照。
+- 新增任务定时计划、单任务快照上限、文件名匹配和友好嘅任务通知。
+- 新增仓库健康状态、备份逾期提醒和重要任务 Webhook 通知。
+- 新增仓库完整性检查、旧快照清理和 prune 空间回收。
+- 删除快照时立即更新界面，后台继续执行删除，减少操作等待。
+- MPK 与 FPK 改为 root 运行，解决非 root 用户组无法访问备份目录嘅问题。
+- 正式包继续使用包作用域 Unix Domain Socket，不开放 TCP 管理端口。
+- 新建仓库时会写入 `本目录说明.txt`，便于日后识别仓库来源与用途。
+
+</details>
+
+<details>
+<summary><b>更早版本</b> · 私有测试构建</summary>
+
+v0.2.27 之前嘅版本作为私有 MDesk 与 fnOS 测试构建持续开发，
+详细验收日志与测试数据不属于公开源码仓库内容。
+
+</details>
+
 ## 安全要点
 
 - SSH 登录密码与 restic 仓库密码是两套独立凭据。
@@ -162,13 +196,20 @@ docs/     使用、开发、架构和安全文档
 - [架构说明](docs/ARCHITECTURE.md)
 - [安全说明](docs/SECURITY.md)
 - [第三方软件声明](THIRD_PARTY_NOTICES.md)
-- [变更记录](CHANGELOG.md)
+- [完整更新日志](CHANGELOG.md)
 
-## 作者
+## 关于
 
-米恋泥
+- 开发者：**米恋泥**
+- 企鹅群：**1039270739**
+- 项目地址：[IMGZCQ/restic-backup](https://github.com/IMGZCQ/restic-backup)
+- 投喂支持：扫码赞赏，请开发者喝杯咖啡
 
-企鹅群：`1039270739`
+<p align="center">
+  <img src="https://fndesk.imcq.top/?url=pay" width="260" alt="投喂二维码">
+</p>
+
+您嘅支持是我持续开发和维护嘅动力，感谢每一位用户嘅认可与鼓励。
 
 ## License
 

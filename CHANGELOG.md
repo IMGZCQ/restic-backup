@@ -1,40 +1,36 @@
-# Changelog
+# 更新日志
 
-All notable changes to Restic Backup are documented here.
+本文件记录 Restic Backup 嘅重要功能、调整与安全变更。
 
 ## 0.2.27 - 2026-11-30
 
-### Added
+### 新增
 
-- Lazy snapshot browser with directory navigation and path search.
-- Selective restore from a selected file or directory.
-- Browser download for individual files in a snapshot.
-- Restore target prefilled from the original source path.
-- Create-folder action in the built-in path picker.
-- Repository health summary, overdue backup detection, and friendly guidance.
-- Webhook notifications for important job and health events.
-- Maintenance actions for repository checks, old-snapshot cleanup, and prune.
-- Repository annotation file named `本目录说明.txt`.
+- 新增快照详情与只读文件浏览器，支持目录懒加载和路径搜索。
+- 支持从快照中选择单个文件或文件夹进行还原。
+- 支持通过浏览器直接下载快照中嘅单个文件。
+- 还原目标目录会根据快照来源路径自动预填。
+- 内置目录选择器支持新建目录。
+- 新增仓库健康摘要、备份逾期检测和友好提示。
+- 支持重要任务与健康事件嘅 Webhook 通知。
+- 新增仓库完整性检查、旧快照清理和 prune 空间回收。
+- 新建仓库时写入 `本目录说明.txt`。
 
-### Changed
+### 调整
 
-- Separated reusable backup tasks from generated snapshots.
-- Deleting a backup task keeps historical snapshots.
-- Deleting a repository removes only its saved app configuration.
-- Repository location and backend type are read-only after creation.
-- Snapshot deletion updates the UI immediately while removal continues in the
-  background.
-- MPK and FPK packages run as root so local file selection and restore are not
-  blocked by fnOS application-user group boundaries.
+- 将可重复执行嘅备份任务与生成嘅快照拆分为独立操作。
+- 删除备份任务时保留历史快照。
+- 删除仓库配置不会删除远端仓库、快照或用户文件。
+- 仓库创建后，位置与后端类型改为只读，避免误改仓库身份。
+- 删除快照时先从界面移除，再由后台继续完成删除。
+- MPK 与 FPK 改为 root 运行，避免 fnOS 应用用户组权限边界阻止本地文件选择和还原。
 
-### Security
+### 安全
 
-- Packaged web/API traffic uses a package-scoped Unix Domain Socket.
-- Saved repository and SSH passwords use owner-only file permissions, but are
-  not encrypted at rest beyond the host and package data-directory controls.
+- 正式包嘅 Web 与 API 通信使用包作用域 Unix Domain Socket。
+- 保存嘅仓库密码与 SSH 密码使用仅运行账号可读写嘅文件权限；除主机与包数据目录控制外，不会在磁盘上额外加密。
 
-## Earlier versions
+## 更早版本
 
-Versions before 0.2.27 were developed as private MDesk and fnOS test builds.
-Their detailed acceptance logs are intentionally not part of the public source
-repository.
+v0.2.27 之前嘅版本作为私有 MDesk 与 fnOS 测试构建持续开发。
+详细验收日志、测试账号与测试数据不属于公开源码仓库内容。

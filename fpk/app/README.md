@@ -1,6 +1,6 @@
 # Restic Backup for fnOS
 
-Restic Backup 0.2.27 packages restic 0.19.1 behind a Vue 3 interface. The Go
+Restic Backup 0.2.28 packages restic 0.19.1 behind a Vue 3 interface. The Go
 bridge serves the UI and API through a package-scoped Unix Domain Socket. It
 does not listen on a TCP port.
 

@@ -1,5 +1,5 @@
 appname=restic-backup
-version=0.2.27
+version=0.2.28
 display_name=Restic Backup
 desc=Restic Backup 是一款基于 Restic 核心打造的可视化备份应用，支持本地到本地及 SSH/SFTP 远端仓库，以备份仓库和快照的形式，高效完成备份、还原与快照管理。
 platform=all

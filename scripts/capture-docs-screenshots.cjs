@@ -39,7 +39,7 @@ const repositoryID = 'repo-demo-photos'
 const snapshotID = '5f24a0cb76917451e6a7209dcb8416529fd8a4e1c0d6f20d716e580035c94a10'
 
 const system = {
-  version: '0.2.27',
+  version: '0.2.28',
   resticVersion: 'restic 0.19.1',
   defaultHost: 'demo-nas',
   repositoryCount: 3,

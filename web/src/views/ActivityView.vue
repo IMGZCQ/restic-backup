@@ -17,6 +17,7 @@ import { computed, ref, watch } from 'vue'
 import EmptyState from '../components/EmptyState.vue'
 import JobDetailBody from '../components/JobDetailBody.vue'
 import JobProgress from '../components/JobProgress.vue'
+import ModalShell from '../components/ModalShell.vue'
 import StatusPill from '../components/StatusPill.vue'
 import { api, errorMessage } from '../api'
 import { friendlyJobMessage } from '../error-message'
@@ -32,6 +33,14 @@ const emit = defineEmits(['notify', 'refresh'])
 const filter = ref('all')
 const selectedID = ref('')
 const cancelling = ref(false)
+const deleting = ref(false)
+const deleteDialog = ref(null)
+
+const finishedStatuses = ['success', 'partial', 'failed', 'cancelled']
+
+const finishedCount = computed(
+  () => props.jobs.filter((job) => finishedStatuses.includes(job.status)).length,
+)
 
 const filteredJobs = computed(() => {
   if (filter.value === 'active') {
@@ -77,6 +86,44 @@ async function cancelJob() {
     emit('notify', { type: 'error', message: errorMessage(error) })
   } finally {
     cancelling.value = false
+  }
+}
+
+function requestDeleteJob(job) {
+  deleteDialog.value = { kind: 'single', job }
+}
+
+function requestClearJobs() {
+  deleteDialog.value = { kind: 'all' }
+}
+
+function closeDeleteDialog() {
+  if (deleting.value) return
+  deleteDialog.value = null
+}
+
+async function confirmDelete() {
+  const dialog = deleteDialog.value
+  if (!dialog) return
+  deleting.value = true
+  try {
+    if (dialog.kind === 'single') {
+      await api.deleteJob(dialog.job.id)
+      emit('notify', { type: 'success', message: '任务记录已删除。' })
+    } else {
+      const result = await api.clearJobs()
+      emit('notify', {
+        type: 'success',
+        message: `已清空 ${formatNumber(result.deleted || 0)} 条任务记录。`,
+      })
+    }
+    selectedID.value = ''
+    deleteDialog.value = null
+    emit('refresh')
+  } catch (error) {
+    emit('notify', { type: 'error', message: errorMessage(error) })
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -134,6 +181,15 @@ watch(
             <h3>任务记录</h3>
             <p>显示最近 {{ formatNumber(jobs.length) }} 条任务</p>
           </div>
+          <button
+            class="btn small"
+            type="button"
+            :disabled="!finishedCount || deleting"
+            @click="requestClearJobs"
+          >
+            <Trash2 :size="15" />
+            清空全部
+          </button>
         </header>
 
         <div v-if="filteredJobs.length">
@@ -143,23 +199,36 @@ watch(
             class="activity-entry"
             :class="{ active: selectedID === job.id }"
           >
-            <button class="activity-item" type="button" @click="selectJob(job)">
-              <div class="activity-item-top">
-                <span class="activity-action-icon">
-                  <component :is="iconFor(job.action)" :size="16" />
-                </span>
-                <span class="activity-copy">
-                  <strong>{{ actionLabel(job.action) }} · {{ repositoryName(job.repositoryId) }}</strong>
-                  <span>{{ friendlyJobMessage(job) || statusLabel(job.status) }}</span>
-                </span>
-                <StatusPill :status="job.status" />
-              </div>
-              <JobProgress :progress="job.progress" :status="job.status" />
-              <div class="job-meta">
-                <span>{{ formatDate(job.createdAt) }}</span>
-                <span class="mono">{{ job.id }}</span>
-              </div>
-            </button>
+            <div class="activity-entry-head">
+              <button class="activity-item" type="button" @click="selectJob(job)">
+                <div class="activity-item-top">
+                  <span class="activity-action-icon">
+                    <component :is="iconFor(job.action)" :size="16" />
+                  </span>
+                  <span class="activity-copy">
+                    <strong>{{ actionLabel(job.action) }} · {{ repositoryName(job.repositoryId) }}</strong>
+                    <span>{{ friendlyJobMessage(job) || statusLabel(job.status) }}</span>
+                  </span>
+                  <StatusPill :status="job.status" />
+                </div>
+                <JobProgress :progress="job.progress" :status="job.status" />
+                <div class="job-meta">
+                  <span>{{ formatDate(job.createdAt) }}</span>
+                  <span class="mono">{{ job.id }}</span>
+                </div>
+              </button>
+              <button
+                v-if="finishedStatuses.includes(job.status)"
+                class="icon-btn activity-delete"
+                type="button"
+                :disabled="deleting"
+                title="删除这条任务记录"
+                aria-label="删除这条任务记录"
+                @click="requestDeleteJob(job)"
+              >
+                <Trash2 :size="15" />
+              </button>
+            </div>
             <div v-if="selectedID === job.id" class="activity-inline-detail">
               <div class="inline-detail-head">
                 <strong>任务详情</strong>
@@ -208,6 +277,35 @@ watch(
         </EmptyState>
       </aside>
     </div>
+
+    <ModalShell
+      v-if="deleteDialog"
+      :title="deleteDialog.kind === 'single' ? '删除任务记录' : '清空任务记录'"
+      @close="closeDeleteDialog"
+    >
+      <div class="delete-copy">
+        <div class="delete-icon"><Trash2 :size="20" /></div>
+        <div>
+          <strong v-if="deleteDialog.kind === 'single'">确认删除这条任务记录？</strong>
+          <strong v-else>确认清空全部任务记录？</strong>
+          <p v-if="deleteDialog.kind === 'single'">
+            只删除这条任务的记录和日志，不会影响仓库、快照或备份任务配置。
+          </p>
+          <p v-else>
+            会删除全部已完成的任务记录和日志；进行中的任务会保留。此操作不能撤销。
+          </p>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn" type="button" :disabled="deleting" @click="closeDeleteDialog">
+          取消
+        </button>
+        <button class="btn danger" type="button" :disabled="deleting" @click="confirmDelete">
+          <Trash2 :size="16" />
+          {{ deleting ? '正在删除...' : (deleteDialog.kind === 'single' ? '确认删除' : '确认清空') }}
+        </button>
+      </template>
+    </ModalShell>
   </div>
 </template>
 
@@ -247,6 +345,55 @@ watch(
   place-items: center;
   background: var(--surface-3);
   font-size: 10px;
+}
+
+.activity-entry-head {
+  display: flex;
+  align-items: flex-start;
+}
+
+.activity-entry-head .activity-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-delete {
+  width: 30px;
+  height: 30px;
+  margin: 13px 12px 0 0;
+}
+
+.activity-delete:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: #d8b6ad;
+}
+
+.delete-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.delete-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--danger);
+  background: var(--danger-soft);
+  flex: none;
+}
+
+.delete-copy strong {
+  font-size: 14px;
+}
+
+.delete-copy p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  margin-top: 6px;
 }
 
 .activity-inline-detail {

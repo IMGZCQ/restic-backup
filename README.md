@@ -2,7 +2,7 @@
 
 **仓库式加密备份，图形化管理 restic。**
 
-![版本](https://img.shields.io/badge/version-0.2.27-2f6f53?style=flat-square)
+![版本](https://img.shields.io/badge/version-0.2.28-2f6f53?style=flat-square)
 ![平台](https://img.shields.io/badge/platform-MDesk%20MPK%20%2F%20fnOS%20FPK-4b6f8a?style=flat-square)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vue.js&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-1.24-00ADD8?style=flat-square&logo=go&logoColor=white)
@@ -106,6 +106,16 @@ FPK 同样以 root 运行，使用 fnOS 应用入口和内置路径选择器。�
 > 完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 <details open>
+<summary><b>v0.2.28</b> · 任务记录清理</summary>
+
+- 支持删除单条已完成嘅任务记录，也支持一键清空全部已完成记录。
+- 删除前弹出确认对话框，只删除记录与日志，不影响仓库、快照和备份任务配置。
+- 进行中嘅任务不会被删除，清空时会自动保留。
+- 新增删除相关嘅中文错误提示，并修正任务条目选中态高亮。
+
+</details>
+
+<details>
 <summary><b>v0.2.27</b> · 快照浏览、选择性还原与仓库维护完善</summary>
 
 - 新增快照详情与只读文件浏览器，支持目录懒加载和路径搜索。
@@ -177,7 +187,7 @@ go build -o ..\.tmp\mdesk-restic.exe .
 - 前端：Vue 3.5、Vite 6、Lucide
 - Bridge：Go 1.24、标准库 HTTP、Unix Domain Socket
 - 备份引擎：restic 0.19.1
-- 应用版本：0.2.27
+- 应用版本：0.2.28
 
 ## 源码结构
 

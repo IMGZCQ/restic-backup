@@ -317,6 +317,8 @@ function friendlyText(text) {
       'backup task name already exists',
       'backup task is running',
       'backup task is already running',
+      'job not found',
+      'job is running and cannot be deleted',
       'snapshot limit must be between',
       'repository password is required',
       'repository password is invalid',
@@ -340,6 +342,8 @@ function friendlyText(text) {
     if (compact.includes('backup task name')) return '备份任务名称不正确或已经存在，请换一个名称。'
     if (compact.includes('backup task is running')) return '备份任务正在运行，暂时不能编辑或删除。请等待任务结束。'
     if (compact.includes('backup task not found')) return '找不到这个备份任务，它可能已经被删除。请刷新后重试。'
+    if (compact.includes('job is running and cannot be deleted')) return '任务正在执行，暂时不能删除。请先取消任务，等它结束后再删除。'
+    if (compact.includes('job not found')) return '找不到这条任务记录，它可能已经被删除。请刷新后重试。'
     if (compact.includes('snapshot limit')) return '快照保留数量必须在 0 到 10000 之间。'
     if (compact.includes('repository password')) return '仓库密码没有填写或不正确，请检查后重试。'
     if (compact.includes('repository location')) return '还没有填写仓库位置，请选择本地目录或填写远端仓库地址。'

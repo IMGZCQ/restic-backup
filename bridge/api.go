@@ -538,22 +538,39 @@ func (h *appHandler) handleSettings(w http.ResponseWriter, r *http.Request, segm
 
 func (h *appHandler) handleJobs(w http.ResponseWriter, r *http.Request, segments []string) {
 	if len(segments) == 1 {
-		if !requireMethod(w, r, http.MethodGet) {
-			return
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, http.StatusOK, map[string]any{"jobs": h.service.jobs.list()})
+		case http.MethodDelete:
+			deleted, err := h.service.jobs.clear()
+			if err != nil {
+				writeAPIError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted})
+		default:
+			methodNotAllowed(w, "GET, DELETE")
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"jobs": h.service.jobs.list()})
 		return
 	}
 	if len(segments) == 2 {
-		if !requireMethod(w, r, http.MethodGet) {
-			return
+		switch r.Method {
+		case http.MethodGet:
+			job, err := h.service.jobs.get(segments[1])
+			if err != nil {
+				writeAPIError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, job)
+		case http.MethodDelete:
+			if err := h.service.jobs.delete(segments[1]); err != nil {
+				writeAPIError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"deleted": segments[1]})
+		default:
+			methodNotAllowed(w, "GET, DELETE")
 		}
-		job, err := h.service.jobs.get(segments[1])
-		if err != nil {
-			writeAPIError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, job)
 		return
 	}
 	if len(segments) == 3 && segments[2] == "cancel" {

@@ -760,7 +760,7 @@ p {
   background: var(--surface-2);
 }
 
-.activity-entry.active > .activity-item {
+.activity-entry.active .activity-item {
   background: var(--surface-2);
 }
 

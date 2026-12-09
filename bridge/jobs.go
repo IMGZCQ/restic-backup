@@ -362,6 +362,40 @@ func (m *jobManager) cancel(id string) (jobView, error) {
 	return view, nil
 }
 
+func (m *jobManager) delete(id string) error {
+	if err := validateID(id); err != nil {
+		return errors.New("job not found")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	job := m.jobs[id]
+	if job == nil {
+		return errors.New("job not found")
+	}
+	if job.Status == jobQueued || job.Status == jobRunning {
+		return errors.New("job is running and cannot be deleted")
+	}
+	delete(m.jobs, id)
+	return m.persistLocked()
+}
+
+func (m *jobManager) clear() (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	deleted := 0
+	for id, job := range m.jobs {
+		if job.Status == jobQueued || job.Status == jobRunning {
+			continue
+		}
+		delete(m.jobs, id)
+		deleted++
+	}
+	if deleted == 0 {
+		return 0, nil
+	}
+	return deleted, m.persistLocked()
+}
+
 func (m *jobManager) busy(repositoryID string) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

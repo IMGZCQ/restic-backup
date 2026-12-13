@@ -116,3 +116,20 @@ test('unknown successful job messages never fall back to an error message', () =
 
   assert.equal(friendlyJobMessage(job), '备份已经完成。')
 })
+
+test('explains webhook channel failures', () => {
+  assert.match(friendlyErrorMessage('webhook delivery failed'), /无法连接 Webhook 地址/)
+  assert.match(friendlyErrorMessage('webhook delivery timed out'), /无法连接 Webhook 地址/)
+  assert.match(friendlyErrorMessage('webhook returned HTTP 502'), /异常状态码/)
+  assert.match(friendlyErrorMessage('webhook secret is invalid'), /签名密钥不正确/)
+  assert.match(friendlyErrorMessage('webhook is not configured'), /还没有保存 Webhook 地址/)
+  assert.match(
+    friendlyErrorMessage('notification channel type is invalid'),
+    /通知渠道类型无效/,
+  )
+})
+
+test('keeps vendor signature hints readable', () => {
+  const raw = '加签校验失败：请检查加签密钥（返回错误 310000：sign not match）'
+  assert.equal(friendlyErrorMessage(raw), raw)
+})

@@ -1,24 +1,15 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
+	"log"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 )
-
-const webhookDeliveryTimeout = 10 * time.Second
-
-type webhookRequest struct {
-	URL string `json:"url"`
-}
 
 type webhookPayload struct {
 	Event      string         `json:"event"`
@@ -71,19 +62,16 @@ func (s *service) setWebhookURL(value string) error {
 	return s.store.setWebhookURL(clean)
 }
 
+// testWebhook 旧版接口：向已保存的「自定义」渠道发一条测试通知。
 func (s *service) testWebhook(ctx context.Context) error {
-	webhookURL := s.store.webhookURL()
-	if webhookURL == "" {
-		return errors.New("webhook is not configured")
+	result, err := s.testNotificationChannel(ctx, notificationChannelCustom, notificationChannelCredential{})
+	if err != nil {
+		return err
 	}
-	payload := webhookPayload{
-		Event:      "webhook_test",
-		Title:      "Restic Backup webhook test",
-		Message:    "Webhook delivery is configured correctly.",
-		Severity:   "info",
-		OccurredAt: s.clockNow().UTC(),
+	if !result.OK {
+		return errors.New(result.Message)
 	}
-	return s.deliverWebhook(ctx, webhookURL, payload)
+	return nil
 }
 
 func (s *service) notifyRepositoryUnreachable(record repositoryRecord, message string) {
@@ -308,8 +296,8 @@ func (s *service) notifyEvent(
 	severity string,
 	metadata webhookMetadata,
 ) {
-	webhookURL := s.store.webhookURL()
-	if webhookURL == "" {
+	channels := s.store.configuredNotificationChannels()
+	if len(channels) == 0 {
 		return
 	}
 	updated, changed, err := s.store.markNotificationState(record.ID, stateKey, stateValue)
@@ -340,50 +328,22 @@ func (s *service) notifyEvent(
 		},
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), webhookDeliveryTimeout)
-		defer cancel()
-		if err := s.deliverWebhook(ctx, webhookURL, payload); err != nil {
-			// Never log the webhook URL or response body because both may contain secrets.
-			_ = err
+		// 每个渠道单独计时，避免一条慢渠道拖垮其余渠道的投递。
+		for _, channel := range channels {
+			ctx, cancel := context.WithTimeout(context.Background(), webhookDeliveryTimeout)
+			result := s.deliverChannel(ctx, channel.Type, channel.Cred, payload)
+			cancel()
+			if !result.OK {
+				// 只记录渠道、事件与脱敏后的原因，绝不写入完整地址或密钥。
+				log.Printf(
+					"notification %s via %s failed: %s",
+					payload.Event,
+					channel.Type,
+					result.Message,
+				)
+			}
 		}
 	}()
-}
-
-func (s *service) deliverWebhook(
-	ctx context.Context,
-	webhookURL string,
-	payload webhookPayload,
-) error {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return errors.New("prepare webhook payload")
-	}
-	request, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodPost,
-		webhookURL,
-		bytes.NewReader(body),
-	)
-	if err != nil {
-		return errors.New("prepare webhook request")
-	}
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("User-Agent", "Restic-Backup-Webhook/1")
-
-	client := s.httpClient
-	if client == nil {
-		client = &http.Client{Timeout: webhookDeliveryTimeout}
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return errors.New("webhook delivery failed")
-	}
-	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4*1024))
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("webhook returned HTTP %d", response.StatusCode)
-	}
-	return nil
 }
 
 func isStorageExhaustion(message string) bool {

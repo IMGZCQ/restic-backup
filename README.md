@@ -2,7 +2,7 @@
 
 **仓库式加密备份，图形化管理 restic。**
 
-![版本](https://img.shields.io/badge/version-0.2.28-2f6f53?style=flat-square)
+![版本](https://img.shields.io/badge/version-0.2.29-2f6f53?style=flat-square)
 ![平台](https://img.shields.io/badge/platform-MDesk%20MPK%20%2F%20fnOS%20FPK-4b6f8a?style=flat-square)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vue.js&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-1.24-00ADD8?style=flat-square&logo=go&logoColor=white)
@@ -106,6 +106,18 @@ FPK 同样以 root 运行，使用 fnOS 应用入口和内置路径选择器。�
 > 完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 <details open>
+<summary><b>v0.2.29</b> · Webhook 多渠道与错误码提示</summary>
+
+- Webhook 通知支持钉钉、企业微信、飞书和自定义四种渠道，每种渠道固定一条配置。
+- 钉钉支持加签密钥，飞书支持签名校验密钥；首次配置留空表示不签名，已保存后留空保存会沿用原密钥。
+- 设置页「发送测试」按渠道返回真实结果，并对常见错误码给出中文排查提示。
+- 推送失败不再被静默丢弃，日志会记录渠道、事件与脱敏后的原因。
+- 配置升级到 schema 4，旧版单一 Webhook 地址自动迁移为「自定义」渠道。
+- 打包脚本会校验清单版本与应用内版本一致，避免应用中心与页面显示不同版本。
+
+</details>
+
+<details>
 <summary><b>v0.2.28</b> · 任务记录清理</summary>
 
 - 支持删除单条已完成嘅任务记录，也支持一键清空全部已完成记录。
@@ -187,7 +199,7 @@ go build -o ..\.tmp\mdesk-restic.exe .
 - 前端：Vue 3.5、Vite 6、Lucide
 - Bridge：Go 1.24、标准库 HTTP、Unix Domain Socket
 - 备份引擎：restic 0.19.1
-- 应用版本：0.2.28
+- 应用版本：0.2.29
 
 ## 源码结构
 

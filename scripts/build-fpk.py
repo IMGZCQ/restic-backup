@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -61,7 +63,15 @@ def add_tree(
             archive.addfile(info)
 
 
+def verify_versions() -> None:
+    checker = Path(__file__).with_name("check-version.py")
+    result = subprocess.run([sys.executable, str(checker)], check=False)
+    if result.returncode != 0:
+        raise SystemExit("版本校验未通过，已停止打包。")
+
+
 def build() -> Path:
+    verify_versions()
     manifest = (FPK_ROOT / "manifest").read_text(encoding="utf-8")
     appname = next(
         line.split("=", 1)[1].strip()

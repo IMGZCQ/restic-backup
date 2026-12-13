@@ -81,6 +81,22 @@ function friendlyText(text) {
     return '同一仓库正有任务执行，本次定时备份已跳过。当前任务结束后，下次计划会继续执行。'
   }
 
+  if (includesAny(compact, ['webhook delivery failed', 'webhook delivery timed out'])) {
+    return '通知推送失败：无法连接 Webhook 地址，请检查地址、网络和接收端服务后重试。'
+  }
+  if (compact.includes('webhook returned http')) {
+    return 'Webhook 地址返回了异常状态码，请检查地址是否正确以及接收端服务是否正常。'
+  }
+  if (includesAny(compact, ['webhook secret is invalid', 'webhook secret is only supported'])) {
+    return '签名密钥不正确：只有钉钉和飞书支持填写密钥，请检查后重试。'
+  }
+  if (compact.includes('webhook is not configured')) {
+    return '这个通知渠道还没有保存 Webhook 地址。'
+  }
+  if (compact.includes('notification channel type is invalid')) {
+    return '通知渠道类型无效，请刷新页面后重试。'
+  }
+
   if (
     includesAny(compact, [
       'ssh password is not configured',

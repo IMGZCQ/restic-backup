@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.2.28"
+const appVersion = "0.2.29"
 
 func main() {
 	if isSSHAskpassInvocation() {

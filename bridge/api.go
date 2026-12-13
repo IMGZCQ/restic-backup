@@ -497,10 +497,16 @@ func (h *appHandler) handleSettings(w http.ResponseWriter, r *http.Request, segm
 		return
 	}
 
+	if len(segments) >= 2 && segments[1] == "channels" {
+		h.handleNotificationChannels(w, r, segments)
+		return
+	}
+
+	// 旧版单一 Webhook 接口，按「自定义」渠道处理，保留一个版本以兼容既有调用方。
 	if len(segments) == 2 && segments[1] == "webhook" {
 		switch r.Method {
 		case http.MethodPut:
-			var request webhookRequest
+			var request channelRequest
 			if err := readJSON(w, r, &request); err != nil {
 				return
 			}
@@ -530,6 +536,62 @@ func (h *appHandler) handleSettings(w http.ResponseWriter, r *http.Request, segm
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+		return
+	}
+
+	writeError(w, http.StatusNotFound, "API endpoint not found")
+}
+
+// handleNotificationChannels 处理 api/settings/channels 下的渠道配置与测试。
+func (h *appHandler) handleNotificationChannels(
+	w http.ResponseWriter,
+	r *http.Request,
+	segments []string,
+) {
+	if len(segments) == 3 {
+		channelType := segments[2]
+		switch r.Method {
+		case http.MethodPut:
+			var request channelRequest
+			if err := readJSON(w, r, &request); err != nil {
+				return
+			}
+			if err := h.service.store.setNotificationChannel(channelType, request.URL, request.Secret); err != nil {
+				writeAPIError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, h.service.store.settings())
+		case http.MethodDelete:
+			if err := h.service.store.clearNotificationChannel(channelType); err != nil {
+				writeAPIError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, h.service.store.settings())
+		default:
+			methodNotAllowed(w, "PUT, DELETE")
+		}
+		return
+	}
+
+	if len(segments) == 4 && segments[3] == "test" {
+		if !requireMethod(w, r, http.MethodPost) {
+			return
+		}
+		var request channelRequest
+		if err := readJSON(w, r, &request); err != nil {
+			return
+		}
+		result, err := h.service.testNotificationChannel(
+			r.Context(),
+			segments[2],
+			notificationChannelCredential{URL: request.URL, Secret: request.Secret},
+		)
+		if err != nil {
+			writeAPIError(w, err)
+			return
+		}
+		// 业务失败也返回 200，让设置页能展示厂商返回的真实原因。
+		writeJSON(w, http.StatusOK, result)
 		return
 	}
 

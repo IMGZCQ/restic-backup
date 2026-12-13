@@ -131,9 +131,18 @@ export const api = {
   updateSettings: (body) => request('api/settings', { method: 'PUT', body }),
   repositoriesHealth: () => request('api/repositories/health'),
   checkRepositoriesHealth: () => request('api/repositories/health/check', { method: 'POST' }),
-  updateWebhook: (url) => request('api/settings/webhook', { method: 'PUT', body: { url } }),
-  deleteWebhook: () => request('api/settings/webhook', { method: 'DELETE' }),
-  testWebhook: () => request('api/settings/webhook/test', { method: 'POST' }),
+  saveChannel: (type, body) => request(
+    `api/settings/channels/${encodeURIComponent(type)}`,
+    { method: 'PUT', body },
+  ),
+  deleteChannel: (type) => request(
+    `api/settings/channels/${encodeURIComponent(type)}`,
+    { method: 'DELETE' },
+  ),
+  testChannel: (type, body) => request(
+    `api/settings/channels/${encodeURIComponent(type)}/test`,
+    { method: 'POST', body },
+  ),
 }
 
 export function errorMessage(error) {

@@ -15,9 +15,38 @@ import (
 )
 
 const (
-	currentConfigSchema          = 3
+	currentConfigSchema          = 4
 	defaultOverdueThresholdHours = 48
 )
+
+// 通知渠道类型。每种渠道固定一条配置，地址留空即视为未配置。
+const (
+	notificationChannelDingTalk = "dingtalk"
+	notificationChannelWeCom    = "wecom"
+	notificationChannelFeishu   = "feishu"
+	notificationChannelCustom   = "custom"
+)
+
+// notificationChannelOrder 固定渠道的展示与发送顺序。
+var notificationChannelOrder = []string{
+	notificationChannelDingTalk,
+	notificationChannelWeCom,
+	notificationChannelFeishu,
+	notificationChannelCustom,
+}
+
+// notificationChannelCredential 单个渠道的凭据，只写入 secrets.json，
+// 不会通过任何接口回传给浏览器。
+type notificationChannelCredential struct {
+	URL    string `json:"url,omitempty"`
+	Secret string `json:"secret,omitempty"`
+}
+
+// notificationChannel 一条已配置渠道及其凭据。
+type notificationChannel struct {
+	Type string
+	Cred notificationChannelCredential
+}
 
 type repositoryRecord struct {
 	ID                        string            `json:"id"`
@@ -100,16 +129,19 @@ type notificationPreferences struct {
 }
 
 type settingsView struct {
-	DefaultHost             string                   `json:"defaultHost"`
-	OverdueThresholdHours   int                      `json:"overdueThresholdHours"`
-	WebhookConfigured       bool                     `json:"webhookConfigured"`
-	NotificationPreferences *notificationPreferences `json:"notificationPreferences"`
+	DefaultHost             string                    `json:"defaultHost"`
+	OverdueThresholdHours   int                       `json:"overdueThresholdHours"`
+	WebhookConfigured       bool                      `json:"webhookConfigured"`
+	Channels                []notificationChannelView `json:"channels"`
+	NotificationPreferences *notificationPreferences  `json:"notificationPreferences"`
 }
 
 type secretStore struct {
 	Backends      map[string]map[string]string `json:"backends"`
 	SFTPPasswords map[string]string            `json:"sftpPasswords,omitempty"`
-	WebhookURL    string                       `json:"webhookUrl,omitempty"`
+	// WebhookURL 旧版单一 Webhook 地址，仅作为「自定义」渠道的降级镜像保留。
+	WebhookURL           string                                   `json:"webhookUrl,omitempty"`
+	NotificationChannels map[string]notificationChannelCredential `json:"notificationChannels,omitempty"`
 }
 
 type repository struct {
@@ -216,8 +248,30 @@ func (s *store) load() error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	if s.secrets.NotificationChannels == nil {
+		s.secrets.NotificationChannels = map[string]notificationChannelCredential{}
+	}
+	migrated := false
+	// schema 3 -> 4：单一 Webhook 地址迁移成「自定义」渠道，同时保留旧字段镜像，
+	// 保证降级回旧版本后仍能继续推送。仅在渠道表为空时迁移，避免覆盖用户配置。
 	if s.config.Schema < currentConfigSchema {
+		if len(s.secrets.NotificationChannels) == 0 {
+			if legacy := strings.TrimSpace(s.secrets.WebhookURL); legacy != "" {
+				s.secrets.NotificationChannels[notificationChannelCustom] = notificationChannelCredential{URL: legacy}
+				migrated = true
+			}
+		}
 		s.config.Schema = currentConfigSchema
+		migrated = true
+	}
+	if custom, ok := s.secrets.NotificationChannels[notificationChannelCustom]; ok {
+		if legacy := strings.TrimSpace(s.secrets.WebhookURL); legacy != custom.URL {
+			s.secrets.WebhookURL = custom.URL
+			migrated = true
+		}
+	} else if strings.TrimSpace(s.secrets.WebhookURL) != "" {
+		s.secrets.WebhookURL = ""
+		migrated = true
 	}
 	if s.config.DefaultHost == "" {
 		s.config.DefaultHost = host
@@ -254,6 +308,14 @@ func (s *store) load() error {
 		record.SFTP.AuthMode = normalizeSFTPAuthMode(record.SFTP.AuthMode, record.SFTP.IdentityFile)
 		if record.SFTP.AuthMode != "key" {
 			record.SFTP.IdentityFile = ""
+		}
+	}
+	if migrated {
+		if err := s.saveSecretsLocked(); err != nil {
+			return err
+		}
+		if err := s.saveConfigLocked(); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -436,10 +498,19 @@ func (s *store) setDefaultHostLegacy(value string) error {
 func (s *store) settings() settingsView {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	channels := s.notificationChannelViewsLocked()
+	configured := false
+	for _, channel := range channels {
+		if channel.Configured {
+			configured = true
+			break
+		}
+	}
 	return settingsView{
 		DefaultHost:             s.config.DefaultHost,
 		OverdueThresholdHours:   s.config.OverdueThresholdHours,
-		WebhookConfigured:       strings.TrimSpace(s.secrets.WebhookURL) != "",
+		WebhookConfigured:       configured,
+		Channels:                channels,
 		NotificationPreferences: cloneNotificationPreferences(s.config.NotificationPreferences),
 	}
 }
@@ -493,35 +564,105 @@ func (s *store) setOverdueThresholdHours(value int) error {
 	return nil
 }
 
-func (s *store) webhookURL() string {
+// notificationChannel 返回指定渠道已保存的凭据。
+func (s *store) notificationChannel(channelType string) notificationChannelCredential {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return strings.TrimSpace(s.secrets.WebhookURL)
+	return s.secrets.NotificationChannels[channelType]
 }
 
+// configuredNotificationChannels 返回已填写地址的渠道，按固定顺序排列。
+func (s *store) configuredNotificationChannels() []notificationChannel {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	channels := make([]notificationChannel, 0, len(notificationChannelOrder))
+	for _, channelType := range notificationChannelOrder {
+		cred := s.secrets.NotificationChannels[channelType]
+		if strings.TrimSpace(cred.URL) == "" {
+			continue
+		}
+		channels = append(channels, notificationChannel{Type: channelType, Cred: cred})
+	}
+	return channels
+}
+
+func (s *store) setNotificationChannel(channelType, urlValue, secret string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous, existed := s.secrets.NotificationChannels[channelType]
+	// 页面不回显已保存密钥，留空表示继续使用旧密钥，避免改地址时丢掉加签配置。
+	if strings.TrimSpace(secret) == "" && existed {
+		secret = previous.Secret
+	}
+	cred, err := validateNotificationChannel(channelType, urlValue, secret)
+	if err != nil {
+		return err
+	}
+	previousLegacy := s.secrets.WebhookURL
+	s.secrets.NotificationChannels[channelType] = cred
+	if channelType == notificationChannelCustom {
+		s.secrets.WebhookURL = cred.URL
+	}
+	if err := s.saveSecretsLocked(); err != nil {
+		if existed {
+			s.secrets.NotificationChannels[channelType] = previous
+		} else {
+			delete(s.secrets.NotificationChannels, channelType)
+		}
+		s.secrets.WebhookURL = previousLegacy
+		return err
+	}
+	return nil
+}
+
+func (s *store) clearNotificationChannel(channelType string) error {
+	if !isNotificationChannelType(channelType) {
+		return errors.New("notification channel type is invalid")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous, existed := s.secrets.NotificationChannels[channelType]
+	previousLegacy := s.secrets.WebhookURL
+	delete(s.secrets.NotificationChannels, channelType)
+	if channelType == notificationChannelCustom {
+		s.secrets.WebhookURL = ""
+	}
+	if err := s.saveSecretsLocked(); err != nil {
+		if existed {
+			s.secrets.NotificationChannels[channelType] = previous
+		}
+		s.secrets.WebhookURL = previousLegacy
+		return err
+	}
+	return nil
+}
+
+// notificationChannelViewsLocked 生成可安全回传浏览器的渠道状态：只暴露主机名，
+// 不回传地址与密钥。调用方必须已持有读锁。
+func (s *store) notificationChannelViewsLocked() []notificationChannelView {
+	views := make([]notificationChannelView, 0, len(notificationChannelOrder))
+	for _, channelType := range notificationChannelOrder {
+		cred := s.secrets.NotificationChannels[channelType]
+		urlValue := strings.TrimSpace(cred.URL)
+		views = append(views, notificationChannelView{
+			Type:         channelType,
+			Configured:   urlValue != "",
+			HasSecret:    strings.TrimSpace(cred.Secret) != "",
+			EndpointHost: webhookEndpointHost(urlValue),
+		})
+	}
+	return views
+}
+
+// setWebhookURL 旧版接口：把单一地址写入「自定义」渠道，保留已保存的密钥。
 func (s *store) setWebhookURL(value string) error {
-	value = strings.TrimSpace(value)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	previous := s.secrets.WebhookURL
-	s.secrets.WebhookURL = value
-	if err := s.saveSecretsLocked(); err != nil {
-		s.secrets.WebhookURL = previous
-		return err
-	}
-	return nil
+	secret := s.notificationChannel(notificationChannelCustom).Secret
+	return s.setNotificationChannel(notificationChannelCustom, value, secret)
 }
 
+// clearWebhookURL 旧版接口：移除「自定义」渠道。
 func (s *store) clearWebhookURL() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	previous := s.secrets.WebhookURL
-	s.secrets.WebhookURL = ""
-	if err := s.saveSecretsLocked(); err != nil {
-		s.secrets.WebhookURL = previous
-		return err
-	}
-	return nil
+	return s.clearNotificationChannel(notificationChannelCustom)
 }
 
 func (s *store) nextScheduledRun(repositoryID string) *time.Time {

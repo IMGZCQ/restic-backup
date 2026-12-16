@@ -2,7 +2,7 @@
 
 **仓库式加密备份，图形化管理 restic。**
 
-![版本](https://img.shields.io/badge/version-0.2.29-2f6f53?style=flat-square)
+![版本](https://img.shields.io/badge/version-0.2.31-2f6f53?style=flat-square)
 ![平台](https://img.shields.io/badge/platform-MDesk%20MPK%20%2F%20fnOS%20FPK-4b6f8a?style=flat-square)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vue.js&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-1.24-00ADD8?style=flat-square&logo=go&logoColor=white)
@@ -106,6 +106,15 @@ FPK 同样以 root 运行，使用 fnOS 应用入口和内置路径选择器。�
 > 完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 <details open>
+<summary><b>v0.2.31</b> · 修复钉钉加签</summary>
+
+- 修复钉钉机器人加签公式用反了密钥与消息嘅问题。
+- 通知标题与正文全部使用友好提示，机器可读字段保持不变。
+- 群机器人纯文本里嘅级别标签改为「信息 / 警告 / 错误」。
+
+</details>
+
+<details>
 <summary><b>v0.2.29</b> · Webhook 多渠道与错误码提示</summary>
 
 - Webhook 通知支持钉钉、企业微信、飞书和自定义四种渠道，每种渠道固定一条配置。
@@ -199,7 +208,7 @@ go build -o ..\.tmp\mdesk-restic.exe .
 - 前端：Vue 3.5、Vite 6、Lucide
 - Bridge：Go 1.24、标准库 HTTP、Unix Domain Socket
 - 备份引擎：restic 0.19.1
-- 应用版本：0.2.29
+- 应用版本：0.2.31
 
 ## 源码结构
 

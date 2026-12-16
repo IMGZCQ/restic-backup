@@ -2,7 +2,9 @@
 import {
   Camera,
   Database,
+  ExternalLink,
   FolderInput,
+  Github,
   HeartHandshake,
   Info,
   UsersRound,
@@ -77,6 +79,16 @@ defineProps({
               基于 Restic 核心打造的可视化备份应用。支持本地到本地及 SSH/SFTP 远端仓库，
               以备份仓库和快照的形式完成备份、还原与仓库维护。
             </p>
+            <a
+              class="about-repo"
+              href="https://github.com/IMGZCQ/restic-backup"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Github :size="14" />
+              <span>https://github.com/IMGZCQ/restic-backup</span>
+              <ExternalLink :size="12" />
+            </a>
           </div>
         </div>
 
@@ -226,6 +238,26 @@ defineProps({
   color: var(--muted);
   font-size: 12px;
   line-height: 1.7;
+}
+
+.about-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.about-repo:hover {
+  text-decoration: underline;
+}
+
+.about-repo svg {
+  flex: none;
 }
 
 .support-info {

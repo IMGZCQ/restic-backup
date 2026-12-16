@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -183,6 +184,11 @@ func TestScheduledTaskStartedNotificationIsEnabledAndDeduplicated(t *testing.T) 
 		payload.TaskName != task.Name {
 		t.Fatalf("unexpected start notification: %+v", payload)
 	}
+	if payload.Title != "定时备份已开始" ||
+		!strings.Contains(payload.Message, task.Name) ||
+		!strings.Contains(payload.Message, "已开始执行") {
+		t.Fatalf("unexpected start notification copy: %+v", payload)
+	}
 
 	env.service.notifyTaskStarted(task, view)
 	env.service.notifyTaskStarted(task, jobView{
@@ -219,6 +225,9 @@ func TestScheduledTaskSucceededNotificationIsEnabled(t *testing.T) {
 		payload.TaskID != view.TaskID ||
 		payload.TaskName != view.TaskName {
 		t.Fatalf("unexpected success notification: %+v", payload)
+	}
+	if payload.Title != "定时备份已完成" || !strings.Contains(payload.Message, view.TaskName) {
+		t.Fatalf("unexpected success notification copy: %+v", payload)
 	}
 
 	env.service.notifyTaskSucceeded(jobView{
@@ -316,5 +325,10 @@ func TestBackupFailureNotificationUsesThresholds(t *testing.T) {
 		payload.JobID != view.ID ||
 		payload.TaskID != view.TaskID {
 		t.Fatalf("unexpected failure notification: %+v", payload)
+	}
+	if payload.Title != "备份连续失败 10 次" ||
+		!strings.Contains(payload.Message, "已连续失败 10 次") ||
+		!strings.Contains(payload.Message, "access denied") {
+		t.Fatalf("unexpected failure notification copy: %+v", payload)
 	}
 }

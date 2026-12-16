@@ -15,45 +15,73 @@ import (
 )
 
 func TestWebhookSignaturesMatchVendorAlgorithm(t *testing.T) {
-	// 期望值用独立实现（.NET HMACSHA256 + base64）算好后固定在这里，
+	// 期望值用独立实现（Python hmac + base64）按官方文档算好后固定在这里，
 	// 防止后续重构悄悄改掉钉钉 / 飞书的加签算法。
 	cases := []struct {
 		name      string
+		got       func(string, string) string
 		timestamp string
 		secret    string
 		want      string
 	}{
 		{
+			// 钉钉：key=secret，msg=timestamp+"\n"+secret
 			name:      "dingtalk",
+			got:       dingTalkSign,
 			timestamp: "1700000000000",
 			secret:    "SECdingtest",
-			want:      "yKutjtyKwWJL6WReLU6rVSTepB/bb9vU+B0nKOyNUEk=",
+			want:      "zPIrJiQGZgUbABSJZjjhefSfaMkHoV99JUBkNJHB3Lo=",
 		},
 		{
+			// 飞书：key=timestamp+"\n"+secret，msg=""
 			name:      "feishu",
+			got:       feishuSign,
 			timestamp: "1700000000",
 			secret:    "feishutest",
 			want:      "haBruccblxZRGfQ+rs6Ecglg9ZfbZEqTZYjCVhgR66E=",
 		},
 	}
 	for _, testCase := range cases {
-		if got := signWithSecret(testCase.timestamp, testCase.secret); got != testCase.want {
+		if got := testCase.got(testCase.timestamp, testCase.secret); got != testCase.want {
 			t.Fatalf("%s sign mismatch: got %q want %q", testCase.name, got, testCase.want)
 		}
 	}
-	if dingTalkSign("1700000000000", "SECdingtest") != signWithSecret("1700000000000", "SECdingtest") {
-		t.Fatal("dingtalk sign wrapper diverged")
+	// 两个平台的算法方向相反，绝不能共用同一个实现（曾因此导致钉钉 310000）。
+	if dingTalkSign("1700000000000", "SECdingtest") == feishuSign("1700000000000", "SECdingtest") {
+		t.Fatal("dingtalk and feishu must not share the same signing formula")
 	}
-	if feishuSign("1700000000", "feishutest") != signWithSecret("1700000000", "feishutest") {
-		t.Fatal("feishu sign wrapper diverged")
+}
+
+func TestDingTalkBuildTrimsSecretWhitespace(t *testing.T) {
+	provider, err := channelProviderFor(notificationChannelDingTalk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, _, err := provider.build(
+		notificationChannelCredential{
+			URL:    "https://oapi.dingtalk.com/robot/send?access_token=abc",
+			Secret: "  SECcopy-paste\r\n",
+		},
+		webhookTestPayload(time.Now()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := parsed.Query()
+	if got, want := query.Get("sign"), dingTalkSign(query.Get("timestamp"), "SECcopy-paste"); got != want {
+		t.Fatalf("leading/trailing whitespace in the secret changed the signature: got %q want %q", got, want)
 	}
 }
 
 func TestChannelBuildRendersVendorPayload(t *testing.T) {
 	payload := webhookPayload{
 		Event:      "backup_failed",
-		Title:      "Backup failed",
-		Message:    "repository is offline",
+		Title:      "备份失败",
+		Message:    "仓库「Docs」备份失败：repository is offline。",
 		Severity:   "error",
 		OccurredAt: time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC),
 		TaskName:   "Nightly",
@@ -85,6 +113,13 @@ func TestChannelBuildRendersVendorPayload(t *testing.T) {
 	if query.Get("timestamp") == "" || query.Get("sign") == "" {
 		t.Fatalf("dingtalk signature missing from URL: %s", endpoint)
 	}
+	timestamp := query.Get("timestamp")
+	if len(timestamp) != 13 || strings.Trim(timestamp, "0123456789") != "" {
+		t.Fatalf("dingtalk timestamp must be a 13-digit millisecond value: %q", timestamp)
+	}
+	if query.Get("sign") != dingTalkSign(timestamp, "SECtest") {
+		t.Fatalf("dingtalk sign does not match the timestamp actually sent: %s", endpoint)
+	}
 	var dingtalkBody map[string]any
 	if err := json.Unmarshal(body, &dingtalkBody); err != nil {
 		t.Fatal(err)
@@ -93,8 +128,15 @@ func TestChannelBuildRendersVendorPayload(t *testing.T) {
 		t.Fatalf("unexpected dingtalk body: %s", body)
 	}
 	content := dingtalkBody["text"].(map[string]any)["content"].(string)
-	if !strings.Contains(content, "Backup failed") || !strings.Contains(content, "Docs") {
+	if !strings.Contains(content, "[错误] 备份失败") || !strings.Contains(content, "Docs") {
 		t.Fatalf("dingtalk content lost fields: %q", content)
+	}
+	if strings.Contains(content, "仓库：") || strings.Contains(content, "任务：") {
+		t.Fatalf("dingtalk content still repeats repository/task lines: %q", content)
+	}
+	wanted := "Restic Backup\n[错误] 备份失败\n仓库「Docs」备份失败：repository is offline。\n2026-12-12T08:00:00Z"
+	if content != wanted {
+		t.Fatalf("unexpected dingtalk text layout:\n got %q\nwant %q", content, wanted)
 	}
 
 	wecom, err := channelProviderFor(notificationChannelWeCom)

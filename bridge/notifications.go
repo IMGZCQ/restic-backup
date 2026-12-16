@@ -78,13 +78,18 @@ func (s *service) notifyRepositoryUnreachable(record repositoryRecord, message s
 	if !s.store.notificationPreferences().RepositoryUnreachable {
 		return
 	}
+	reason := notificationReason(message)
 	s.notifyEvent(
 		record,
 		"repository-unreachable",
 		"unreachable",
 		"repository_unreachable",
-		"Backup repository is unreachable",
-		message,
+		"备份仓库无法连接",
+		fmt.Sprintf(
+			"仓库「%s」健康检查失败：%s。请检查网络、仓库地址与登录凭据，确认服务器可访问后重试。",
+			repositoryLabel(record),
+			reason,
+		),
 		"error",
 		webhookMetadata{Status: "unreachable"},
 	)
@@ -114,15 +119,35 @@ func (s *service) notifyBackupResult(view jobView, record repositoryRecord) {
 		Status:   view.Status,
 	}
 	failures := record.ConsecutiveBackupFailures
+	repository := repositoryLabel(record)
+	task := notificationTaskLabel(view.TaskName)
+	reason := notificationReason(message)
 	if preferences.Failures &&
 		(failures == 1 || failures == 2 || failures == 10 || failures == 20) {
+		title := "备份失败"
+		detail := fmt.Sprintf(
+			"仓库「%s」的任务「%s」备份失败：%s。请打开任务日志查看详细原因，修复后重新执行备份。",
+			repository,
+			task,
+			reason,
+		)
+		if failures > 1 {
+			title = fmt.Sprintf("备份连续失败 %d 次", failures)
+			detail = fmt.Sprintf(
+				"仓库「%s」的任务「%s」已连续失败 %d 次：%s。请尽快打开任务日志排查，修复后重新执行备份。",
+				repository,
+				task,
+				failures,
+				reason,
+			)
+		}
 		s.notifyEvent(
 			record,
 			"backup-failure",
 			strconv.Itoa(failures),
 			"backup_failed",
-			"Backup failed",
-			message,
+			title,
+			detail,
 			"error",
 			metadata,
 		)
@@ -133,8 +158,13 @@ func (s *service) notifyBackupResult(view jobView, record repositoryRecord) {
 			"storage-exhausted",
 			"active",
 			"storage_exhausted",
-			"Backup storage is full",
-			message,
+			"备份存储空间不足",
+			fmt.Sprintf(
+				"仓库「%s」的任务「%s」备份未完成：存储空间不足（%s）。请清理磁盘空间或更换容量更充足的备份位置后重试。",
+				repository,
+				task,
+				reason,
+			),
 			"error",
 			metadata,
 		)
@@ -155,8 +185,12 @@ func (s *service) notifyTaskSkipped(task backupTaskRecord, taskName, message str
 		"task-skipped:"+task.ID,
 		stateValue,
 		"backup_task_skipped",
-		"Scheduled backup was skipped",
-		message,
+		"定时备份已跳过",
+		fmt.Sprintf(
+			"定时备份任务「%s」本次已跳过：%s。请等待当前任务结束后再试，下次计划会继续执行。",
+			notificationTaskLabel(taskName),
+			notificationReason(message),
+		),
 		"warning",
 		webhookMetadata{
 			TaskID:   task.ID,
@@ -181,8 +215,12 @@ func (s *service) notifyTaskStartFailure(task backupTaskRecord, taskName, messag
 		"task-start-failure:"+task.ID,
 		stateValue,
 		"backup_task_start_failed",
-		"Scheduled backup could not start",
-		message,
+		"定时备份启动失败",
+		fmt.Sprintf(
+			"定时备份任务「%s」无法启动：%s。请检查仓库配置与应用运行状态后重试。",
+			notificationTaskLabel(taskName),
+			notificationReason(message),
+		),
 		"error",
 		webhookMetadata{
 			TaskID:   task.ID,
@@ -211,18 +249,19 @@ func (s *service) notifyOverdueRepositories(now time.Time) {
 			continue
 		}
 		message := fmt.Sprintf(
-			"No successful backup has completed for more than %d hours.",
+			"仓库「%s」已连续超过 %d 小时没有成功备份。请尽快执行一次备份；如果上次备份失败，请先查看失败原因。",
+			repositoryLabel(record),
 			settings.OverdueThresholdHours,
 		)
 		if record.LastBackupError != "" {
-			message += " Last error: " + record.LastBackupError
+			message += "上次错误：" + notificationReason(record.LastBackupError) + "。"
 		}
 		s.notifyEvent(
 			record,
 			"backup-overdue",
 			"overdue",
 			"backup_overdue",
-			"Backup is overdue",
+			"备份已超期",
 			message,
 			"warning",
 			webhookMetadata{Status: "overdue"},
@@ -244,8 +283,11 @@ func (s *service) notifyTaskStarted(task backupTaskRecord, view jobView) {
 		"task-started:"+task.ID,
 		view.ID,
 		"backup_task_started",
-		"Scheduled backup started",
-		"Scheduled backup task started: "+taskName,
+		"定时备份已开始",
+		fmt.Sprintf(
+			"定时备份任务「%s」已开始执行，完成后会再发送一条结果通知。",
+			notificationTaskLabel(taskName),
+		),
 		"info",
 		webhookMetadata{
 			JobID:    view.ID,
@@ -273,8 +315,11 @@ func (s *service) notifyTaskSucceeded(view jobView) {
 		"task-succeeded:"+view.TaskID,
 		view.ID,
 		"backup_task_succeeded",
-		"Scheduled backup completed",
-		"Scheduled backup task completed successfully: "+taskName,
+		"定时备份已完成",
+		fmt.Sprintf(
+			"定时备份任务「%s」已成功完成，可前往快照页查看本次新快照。",
+			notificationTaskLabel(taskName),
+		),
 		"info",
 		webhookMetadata{
 			JobID:    view.ID,
@@ -344,6 +389,49 @@ func (s *service) notifyEvent(
 			}
 		}
 	}()
+}
+
+const notificationUnknownReason = "未返回具体原因"
+
+// repositoryLabel 返回通知里展示的仓库名称；缺失时退回仓库 ID。
+func repositoryLabel(record repositoryRecord) string {
+	if name := strings.TrimSpace(record.Name); name != "" {
+		return name
+	}
+	if id := strings.TrimSpace(record.ID); id != "" {
+		return id
+	}
+	return "未命名仓库"
+}
+
+// notificationTaskLabel 返回通知里展示的任务名称；手动备份没有任务名时用固定文案。
+func notificationTaskLabel(value string) string {
+	if name := strings.TrimSpace(value); name != "" {
+		return name
+	}
+	return "手动备份"
+}
+
+// notificationReason 把已知的调度提示翻译成中文，其余保留原始技术原因，便于排查。
+func notificationReason(message string) string {
+	trimmed := strings.TrimSpace(message)
+	if trimmed == "" {
+		return notificationUnknownReason
+	}
+	if strings.Contains(
+		strings.ToLower(trimmed),
+		"skipped because the repository already has an active job",
+	) {
+		return "同一仓库正有任务执行"
+	}
+	const startFailurePrefix = "Scheduled backup could not start: "
+	if strings.HasPrefix(trimmed, startFailurePrefix) {
+		trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, startFailurePrefix))
+		if trimmed == "" {
+			return notificationUnknownReason
+		}
+	}
+	return trimmed
 }
 
 func isStorageExhaustion(message string) bool {

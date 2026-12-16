@@ -92,9 +92,9 @@ python scripts\check-version.py --require-stage
 $packer = "..\www\developer\mpk\mpkpack-windows-amd64.exe"
 & $packer validate .\stage
 & $packer build .\stage `
-  --output .\dist\mdesk.backup.restic-0.2.29-amd64.mpk `
+  --output .\dist\mdesk.backup.restic-0.2.31-amd64.mpk `
   --force
-& $packer validate .\dist\mdesk.backup.restic-0.2.29-amd64.mpk
+& $packer validate .\dist\mdesk.backup.restic-0.2.31-amd64.mpk
 ```
 
 路径要按实际 MDesk 开发工作区调整。不要把生成物提交到源码仓库。

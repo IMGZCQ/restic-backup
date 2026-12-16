@@ -211,17 +211,12 @@ func (customChannelProvider) check([]byte) (int, string) { return 0, "" }
 func (customChannelProvider) retryable(int) bool { return false }
 
 // channelText 生成三个群机器人共用的纯文本消息。首行固定为 Restic Backup，
-// 方便在机器人「自定义关键词」里统一填同一个关键词。
+// 方便在机器人「自定义关键词」里统一填同一个关键词；正文已包含仓库与任务名，
+// 不再单独重复 仓库 / 任务 两行。
 func channelText(payload webhookPayload) string {
 	var builder strings.Builder
 	builder.WriteString("Restic Backup\n")
-	builder.WriteString("[" + payload.Severity + "] " + payload.Title)
-	if name := repositoryDisplayName(payload); name != "" {
-		builder.WriteString("\n仓库：" + name)
-	}
-	if taskName := strings.TrimSpace(payload.TaskName); taskName != "" {
-		builder.WriteString("\n任务：" + taskName)
-	}
+	builder.WriteString("[" + severityLabel(payload.Severity) + "] " + payload.Title)
 	if message := strings.TrimSpace(payload.Message); message != "" {
 		builder.WriteString("\n" + message)
 	}
@@ -231,15 +226,18 @@ func channelText(payload webhookPayload) string {
 	return builder.String()
 }
 
-func repositoryDisplayName(payload webhookPayload) string {
-	for _, key := range []string{"name", "id"} {
-		if value, ok := payload.Repository[key].(string); ok {
-			if trimmed := strings.TrimSpace(value); trimmed != "" {
-				return trimmed
-			}
-		}
+// severityLabel 只影响展示文本，payload 里的 severity 字段仍保持英文。
+func severityLabel(severity string) string {
+	switch severity {
+	case "error":
+		return "错误"
+	case "warning":
+		return "警告"
+	case "info":
+		return "信息"
+	default:
+		return severity
 	}
-	return ""
 }
 
 // appendQuery 在已有查询串后追加参数；钉钉的机器人地址本来带 access_token，
@@ -252,28 +250,27 @@ func appendQuery(endpoint, key, value string) string {
 	return endpoint + separator + key + "=" + url.QueryEscape(value)
 }
 
-// signWithSecret 钉钉与飞书共用同一套算法：以 "timestamp\nsecret" 为密钥，
-// 对空串做 HMAC-SHA256 后取标准 base64。差异只有时间戳单位与放的位置。
-func signWithSecret(timestamp, secret string) string {
-	mac := hmac.New(sha256.New, []byte(timestamp+"\n"+secret))
-	mac.Write(nil)
+// dingTalkSign 钉钉加签：以 secret 为密钥，对 "timestamp\nsecret" 做 HMAC-SHA256，
+// 再取标准 base64。注意钉钉与飞书的密钥/消息方向相反。
+func dingTalkSign(timestamp, secret string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(timestamp + "\n" + secret))
 	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func dingTalkSign(timestamp, secret string) string {
-	return signWithSecret(timestamp, secret)
-}
-
+// feishuSign 飞书签名：以 "timestamp\nsecret" 为密钥，对空串做 HMAC-SHA256 后取 base64。
 func feishuSign(timestamp, secret string) string {
-	return signWithSecret(timestamp, secret)
+	mac := hmac.New(sha256.New, []byte(timestamp+"\n"+secret))
+	mac.Write(nil)
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // webhookTestPayload 测试通知使用的固定载荷。
 func webhookTestPayload(now time.Time) webhookPayload {
 	return webhookPayload{
 		Event:      "webhook_test",
-		Title:      "Restic Backup webhook test",
-		Message:    "Webhook delivery is configured correctly.",
+		Title:      "Restic Backup 测试通知",
+		Message:    "Webhook 配置正确，这是一条测试消息，用于确认通知渠道可以正常送达。",
 		Severity:   "info",
 		OccurredAt: now.UTC(),
 	}
